@@ -34,7 +34,12 @@ DATASET_PATH = os.getenv(
 TARGET_COLUMN = "high_value_order"
 
 # Tracking URI lokal (sesuai ketentuan kriteria 2 - Basic)
-mlflow.set_tracking_uri("http://127.0.0.1:5000")
+TRACKING_URI = os.getenv(
+    "MLFLOW_TRACKING_URI",
+    "http://127.0.0.1:5000"
+)
+
+mlflow.set_tracking_uri(TRACKING_URI)
 mlflow.set_experiment("Prediksi Penjualan Bernilai Tinggi")
 
 # Autolog: otomatis mencatat parameter, metrik, dan model ke MLflow
