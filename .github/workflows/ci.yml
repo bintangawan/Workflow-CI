@@ -10,29 +10,27 @@ jobs:
   build-model:
     runs-on: ubuntu-latest
 
+    env:
+      MLFLOW_TRACKING_URI: file://${{ github.workspace }}/MLProject/mlruns
+
     steps:
+      # Mengambil seluruh isi repository
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      # Menyiapkan Python sesuai versi environment lokal
       - name: Set up Python 3.12.7
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v5
         with:
           python-version: "3.12.7"
 
-      - name: Check environment
+      # Memeriksa versi Python dan pip
+      - name: Check Python environment
         run: |
           python --version
           python -m pip --version
 
-      - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          python -m pip install \
-            mlflow==2.19.0 \
-            pandas==2.2.3 \
-            numpy==1.26.4 \
-            scikit-learn==1.5.2
-
+      # Memastikan seluruh file utama tersedia
       - name: Verify MLflow project files
         working-directory: MLProject
         run: |
@@ -41,56 +39,37 @@ jobs:
 
           test -f MLproject
           test -f modelling.py
-          test -f conda.yaml
+          test -f requirements.txt
           test -f data_penjualan_preprocessing.csv
 
+      # Menginstal dependensi dari requirements.txt
+      - name: Install dependencies
+        working-directory: MLProject
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+
+      # Menjalankan training melalui MLflow Project
       - name: Run MLflow project
         working-directory: MLProject
-        env:
-          MLFLOW_TRACKING_URI: file://${{ github.workspace }}/MLProject/mlruns
         run: |
-          mlflow run . --env-manager=local
+          mlflow run . \
+            --env-manager=local \
+            --experiment-name "Prediksi Penjualan Bernilai Tinggi" \
+            --run-name "random_forest_basic"
 
-      - name: Get latest MLflow run ID
+      # Menampilkan struktur hasil MLflow untuk pengecekan
+      - name: Check MLflow output
         working-directory: MLProject
-        env:
-          MLFLOW_TRACKING_URI: file://${{ github.workspace }}/MLProject/mlruns
         run: |
-          python - <<'PY'
-          import os
-          from mlflow.tracking import MlflowClient
+          echo "Struktur hasil MLflow:"
+          find mlruns -maxdepth 5 -type f | sort
 
-          experiment_name = "Prediksi Penjualan Bernilai Tinggi"
-
-          client = MlflowClient()
-          experiment = client.get_experiment_by_name(experiment_name)
-
-          if experiment is None:
-              raise RuntimeError(
-                  f"Experiment '{experiment_name}' tidak ditemukan."
-              )
-
-          runs = client.search_runs(
-              experiment_ids=[experiment.experiment_id],
-              order_by=["attributes.start_time DESC"],
-              max_results=1,
-          )
-
-          if not runs:
-              raise RuntimeError(
-                  f"Tidak ada run pada experiment '{experiment_name}'."
-              )
-
-          run_id = runs[0].info.run_id
-          print(f"Latest MLflow run ID: {run_id}")
-
-          with open(os.environ["GITHUB_ENV"], "a") as env_file:
-              env_file.write(f"MLFLOW_RUN_ID={run_id}\n")
-          PY
-
+      # Mengunggah seluruh hasil MLflow sebagai GitHub Actions Artifact
       - name: Upload MLflow artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: mlflow-run-${{ env.MLFLOW_RUN_ID }}
+          name: mlflow-artifacts-${{ github.run_number }}
           path: MLProject/mlruns
           retention-days: 7
+          if-no-files-found: error
